@@ -1,9 +1,10 @@
 /**
  * Mandatory Shopify privacy webhooks.
  *
- * `authenticate.webhook` validates the X-Shopify-Hmac-Sha256 signature before
- * returning any of this context. An invalid or missing signature is rejected
- * by Shopify's React Router package before this handler touches the database.
+ * `verifyWebhook` validates the X-Shopify-Hmac-Sha256 signature before this
+ * handler touches the database. It is used instead of `authenticate.webhook`
+ * because these topics arrive after an uninstall, when the shop's token can no
+ * longer be refreshed and the library would answer 500.
  *
  * MaxOff currently stores no customer record, customer id, email, address, or
  * other customer-linked data. Its local data belongs to a shop, so the two
@@ -15,10 +16,10 @@
 import type { ActionFunctionArgs } from "react-router";
 
 import db from "../db.server";
-import { authenticate } from "../shopify.server";
+import { verifyWebhook } from "../lib/verify-webhook.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, topic } = await authenticate.webhook(request);
+  const { shop, topic } = await verifyWebhook(request);
 
   switch (topic) {
     case "CUSTOMERS_DATA_REQUEST":

@@ -7,7 +7,8 @@
  * disagreeing between screens.
  */
 
-import type { Prisma, ShopSettings } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import type { ShopSettings } from "@prisma/client";
 
 import prisma from "../db.server";
 import { rethrowIfResponse } from "../lib/rethrow-if-response";
@@ -46,13 +47,29 @@ export interface AdminGraphqlClient {
   ) => Promise<{ json: () => Promise<unknown> }>;
 }
 
-/** The row always exists after this. Defaults come from the Prisma schema. */
+/**
+ * The row always exists after this. Defaults come from the Prisma schema.
+ *
+ * Home calls this more than once in parallel, so on a shop's first visit two
+ * calls can both find no row and both insert. The loser gets P2002, which
+ * means the row now exists: read it, rather than failing the page.
+ */
 export async function ensureShopSettings(shop: string): Promise<ShopSettings> {
-  return prisma.shopSettings.upsert({
-    where: { shop },
-    update: {},
-    create: { shop },
-  });
+  try {
+    return await prisma.shopSettings.upsert({
+      where: { shop },
+      update: {},
+      create: { shop },
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return prisma.shopSettings.findUniqueOrThrow({ where: { shop } });
+    }
+    throw error;
+  }
 }
 
 interface ShopProfileResponse {
